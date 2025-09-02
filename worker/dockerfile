@@ -1,0 +1,42 @@
+FROM python:3.12-slim
+
+# Install system dependencies for building Python packages
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    g++ \
+    libssl-dev \
+    libffi-dev \
+    python3-dev \
+    pkg-config \
+    cmake \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# Set environment variables to help with grpcio compilation
+ENV GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
+ENV GRPC_PYTHON_BUILD_SYSTEM_ZLIB=1
+ENV GRPC_PYTHON_DISABLE_LIBC_COMPATIBILITY=1
+
+# Set working directory
+WORKDIR /app
+
+# Create non-root user for security
+RUN useradd --create-home --shell /bin/bash app \
+    && chown -R app:app /app
+USER app
+
+# Copy requirements first for better caching
+COPY --chown=app:app requirements.txt .
+
+# Upgrade pip and install dependencies
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && pip install --no-cache-dir --only-binary=grpcio -r requirements.txt
+
+# Copy application code
+COPY --chown=app:app . .
+
+# Expose port if your app serves HTTP (adjust as needed)
+EXPOSE 8000
+
+# Use exec form for better signal handling
+CMD ["python", "main.py"]
